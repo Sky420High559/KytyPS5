@@ -1,5 +1,19 @@
 # KytyPS5
 
+## Sky420High559 fork: PS5 PKG import preview
+
+This fork adds an **Import PS5 PKG...** launcher action and Windows helpers for
+extracting supported PS5 debug packages into game folders. It uses the external
+Alembic CLI; it does not add native PKG mounting or new game compatibility.
+
+- [Download the PKG import preview](https://github.com/Sky420High559/KytyPS5/releases/tag/KytyPS5-2026-12-03-pkg-import-preview)
+- [Setup, supported formats, testing and troubleshooting](docs/PKG_IMPORT.md)
+- [Fork changelog](CHANGELOG.md)
+
+Windows and Linux build/test jobs passed for this preview. macOS was canceled and
+has no preview binary. Full-game extraction and gameplay have not been verified.
+This is an experimental community fork, not an official upstream release.
+
 [![Build KytyPS5 (Windows)](https://img.shields.io/github/check-runs/KytyPS5/KytyPS5/main?nameFilter=Build%20KytyPS5%20%28Windows%29&label=Build%20KytyPS5%20%28Windows%29)](https://github.com/KytyPS5/KytyPS5/actions/workflows/build.yml)
 [![Build KytyPS5 (Linux)](https://img.shields.io/github/check-runs/KytyPS5/KytyPS5/main?nameFilter=Build%20KytyPS5%20%28Linux%29&label=Build%20KytyPS5%20%28Linux%29)](https://github.com/KytyPS5/KytyPS5/actions/workflows/build.yml)
 [![Build KytyPS5 (macOS)](https://img.shields.io/github/check-runs/KytyPS5/KytyPS5/main?nameFilter=Build%20KytyPS5%20%28macOS%29&label=Build%20KytyPS5%20%28macOS%29)](https://github.com/KytyPS5/KytyPS5/actions/workflows/build.yml)
