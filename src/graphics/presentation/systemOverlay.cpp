@@ -5,6 +5,7 @@
 #include "common/file.h"
 #include "common/localization.h"
 #include "common/logging/log.h"
+#include "common/shaderLoading.h"
 #include "common/stringUtils.h"
 #include "gpu_blit_shaders/gpu_imgui_hdr_spv.h"
 #include "graphics/host_gpu/graphicContext.h"
@@ -703,7 +704,56 @@ void ShutdownSystemOverlayInput() {
 	g_input_window = nullptr;
 }
 
+static void DrawShaderLoading(vk::Extent2D extent) {
+	const auto state = Common::ShaderLoading::Read();
+	const auto now = Common::ShaderLoading::NowMs();
+	if (!state.Visible(now)) return;
+	ImGui::SetNextWindowPos({16.0f, 16.0f}, ImGuiCond_Always);
+	ImGui::SetNextWindowSize({std::min(440.0f, std::max(100.0f, float(extent.width) - 32.0f)), 0.0f},
+	                         ImGuiCond_Always);
+	ImGui::SetNextWindowBgAlpha(0.9f);
+	constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+	                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs |
+	                       ImGuiWindowFlags_NoFocusOnAppearing;
+	if (ImGui::Begin("Shader loading##KytyShaderLoading", nullptr, flags)) {
+		ImGui::TextUnformatted(state.warming_up ? "Loading shader cache" :
+		                       state.pipelines_active ? "Building GPU pipelines" :
+		                       state.shaders_active ? "Compiling shaders" : "Shader work finished");
+		ImGui::Separator();
+		ImGui::Text("Shaders compiled: %llu | Pipelines ready: %llu",
+		            static_cast<unsigned long long>(state.ModulesCompleted()),
+		            static_cast<unsigned long long>(state.pipelines_completed));
+		ImGui::Text("VS %llu | PS %llu | CS %llu | GS %llu",
+		            static_cast<unsigned long long>(state.modules[1]),
+		            static_cast<unsigned long long>(state.modules[2]),
+		            static_cast<unsigned long long>(state.modules[3]),
+		            static_cast<unsigned long long>(state.modules[4]));
+		ImGui::Text("LS %llu | HS %llu | TES %llu",
+		            static_cast<unsigned long long>(state.modules[5]),
+		            static_cast<unsigned long long>(state.modules[6]),
+		            static_cast<unsigned long long>(state.modules[7]));
+		ImGui::Text("Active shaders: %llu | Active pipelines: %llu",
+		            static_cast<unsigned long long>(state.shaders_active),
+		            static_cast<unsigned long long>(state.pipelines_active));
+		if (state.latest_hash != 0)
+			ImGui::Text("Latest shader: %016llx", static_cast<unsigned long long>(state.latest_hash));
+		if (state.warming_up) {
+			ImGui::Text("Cached modules restored: %llu", static_cast<unsigned long long>(state.modules_restored));
+			if (state.warmup_total != 0)
+				ImGui::Text("Cache pipelines: %llu / %llu", static_cast<unsigned long long>(state.warmup_done),
+				            static_cast<unsigned long long>(state.warmup_total));
+			else ImGui::TextUnformatted("Reading cache records...");
+		} else if (state.shaders_active + state.pipelines_active != 0) {
+			ImGui::Text("Current work: %.1f seconds", double(now - state.busy_since_ms) / 1000.0);
+			ImGui::TextWrapped("Waiting for compiler/driver work. The game's total shader count is not known.");
+		}
+	}
+	ImGui::End();
+}
+
 SystemOverlayVisualState GetSystemOverlayVisualState() noexcept {
+	const auto loading = Common::ShaderLoading::Read();
+	const bool shader_loading = loading.Visible(Common::ShaderLoading::NowMs());
 	const auto core   = CoreIme::GetVisualState();
 	const auto dialog = DialogIme::GetVisualState();
 	const auto system = SystemDialog::GetVisualState();
@@ -711,10 +761,10 @@ SystemOverlayVisualState GetSystemOverlayVisualState() noexcept {
 	const bool splash        = g_splash_active.load(std::memory_order_acquire);
 	const auto cursor        = GetHostInputTouchPadVisualState();
 	return {core.active || dialog.active || system.active || trophy_active || splash ||
-	            cursor.enabled,
+	            cursor.enabled || shader_loading,
 	        core.revision + dialog.revision + system.revision + (trophy_active ? 1u : 0u) +
 	            (splash ? 2u : 0u) + static_cast<decltype(core.revision)>(cursor.revision) +
-	            PerformanceOverlayRevision()};
+	            PerformanceOverlayRevision() + Common::ShaderLoading::VisualRevision()};
 }
 
 bool ProcessSystemOverlayInput(const SDL_Event& event) {
@@ -1837,7 +1887,8 @@ struct SystemOverlay::Impl {
 		const auto now = Clock::now();
 		if (!has_overlay && !g_trophy_notification_active.load(std::memory_order_acquire) &&
 		    !g_splash_active.load(std::memory_order_acquire) &&
-		    !GetHostInputTouchPadVisualState().enabled && !PerformanceOverlayEnabled()) {
+		    !GetHostInputTouchPadVisualState().enabled && !PerformanceOverlayEnabled() &&
+		    !Common::ShaderLoading::Read().Visible(Common::ShaderLoading::NowMs())) {
 			return false;
 		}
 		const auto prepared_session = snapshot.session;
@@ -1868,6 +1919,7 @@ struct SystemOverlay::Impl {
 		ImGui_ImplVulkan_NewFrame();
 		ImGui::NewFrame();
 		DrawSplash(frame_extent);
+		DrawShaderLoading(frame_extent);
 		const float performance_bottom = DrawPerformanceOverlay(graphics, frame_extent);
 		GetOverlaySnapshot(&snapshot);
 		if (has_overlay && snapshot.session == prepared_session) {

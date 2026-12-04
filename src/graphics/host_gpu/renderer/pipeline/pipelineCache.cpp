@@ -1,6 +1,7 @@
 #include "graphics/host_gpu/renderer/pipeline/pipelineCache.h"
 
 #include "common/assert.h"
+#include "common/shaderLoading.h"
 #include "common/debugCounters.h"
 #include "common/emulatorConfig.h"
 #include "common/file.h"
@@ -234,6 +235,7 @@ ShaderModule& PipelineCache::CompileModule(Program& program, const ProgramKey& k
                                            ShaderRecompiler::CompileOptions       options,
                                            ShaderRecompiler::TranslateResult      translated,
                                            ShaderRecompiler::IR::PushData::Window push_data) {
+	Common::ShaderLoading::Activity loading(false, static_cast<uint64_t>(key.stage), key.hash);
 	Common::DebugCounters::ScopedTimer timer(Common::DebugCounters::Counter::ShadersCompiled,
 	                                         Common::DebugCounters::Counter::ShaderCompileNs,
 	                                         Common::DebugCounters::Peak::ShaderCompileNs);
@@ -282,6 +284,7 @@ ShaderModule& PipelineCache::CompileModule(Program& program, const ProgramKey& k
 	if (program.call_source == nullptr) {
 		StoreModule(key, program, module, result.spirv);
 	}
+	loading.Complete();
 	return module;
 }
 
